@@ -56,20 +56,25 @@ small{color:#a7f070;font-size:8px}
 </div>
 <div id="zb" style="position:fixed;left:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px"><button id="zi">+</button><button id="zo">-</button></div>
 <div id="pal"></div>
+<button id="secretAdmin" title="" aria-label="Admin" style="position:fixed;right:5px;bottom:5px;width:18px;height:18px;padding:0;opacity:.10;background:#ef7d57;border:2px solid #000;font-size:8px;z-index:8">•</button>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
-/* === HIER DEINE FIREBASE-CONFIG EINTRAGEN === */
+/* === FIREBASE-CONFIG === */
+/* Admin freischalten: In Realtime Database unter admins/<DEINE-UID> den Boolean true setzen. */
 const CFG={apiKey:"AIzaSyCkR3D3MPLtgXT_HbZSa1MZ4UoIVii1DWo",authDomain:"derplace-d2ad3.firebaseapp.com",databaseURL:"https://derplace-d2ad3-default-rtdb.europe-west1.firebasedatabase.app",projectId:"derplace-d2ad3",storageBucket:"derplace-d2ad3.firebasestorage.app",messagingSenderId:"442356493810",appId:"1:442356493810:web:8fd58ddc63b23e0d5fcf6b",measurementId:"G-XD0B08L8F3"};
 firebase.initializeApp(CFG);
 const auth=firebase.auth(),db=firebase.database(),$=id=>document.getElementById(id);
-const W=512,CH=64,COOL=5000;
+const W=512,CH=64;
+let COOL=5000;
 const PAL=['#1a1c2c','#f4f4f4','#94b0c2','#566c86','#b13e53','#ef7d57','#ffcd75','#a7f070','#38b764','#41a6f6','#3b5dc9','#29366f','#5d275d','#73eff7','#ff99aa','#8b5a2b'];
 const FRAMES=[['Standard',0],['Holz',10],['Silber',100],['Gold',500],['Neon',2000],['Regenbogen',5000]];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const E='-'.repeat(256);
+// Globaler Cooldown wird aus Firebase geladen. Standard: 5 Sekunden.
+db.ref('settings/globalCooldownMs').on('value',s=>{const n=Number(s.val());COOL=Number.isFinite(n)?Math.max(0,Math.min(3600000,n)):5000});
 let chatRef=null,me=null,uid=null,col=PAL[4],artIdx=4,eraser=false,last=0,tab='p',inited=false;
 
 /* ---------- Karte ---------- */
@@ -169,11 +174,12 @@ async function card(id){
 /* ---------- Panel ---------- */
 $('bp').onclick=()=>{const p=$('panel');p.style.display=p.style.display=='block'?'none':'block';editing=false;if(p.style.display=='block')render()};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t=='o')return auth.signOut();tab=b.dataset.t;editing=false;render()});
+$('secretAdmin').onclick=async()=>{if(!auth.currentUser)return;const pw=prompt('Passwort bestätigen:');if(pw===null)return;try{const credential=firebase.auth.EmailAuthProvider.credential(auth.currentUser.email,pw);await auth.currentUser.reauthenticateWithCredential(credential);tab='a';editing=false;render()}catch(e){alert('Passwort falsch.')}};
 function render(){
   if(!me)return;const pc=$('pc');
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
   if(chatRef){chatRef.off();chatRef=null}
-  if(tab=='h')chat(pc);if(tab=='r')rank(pc);
+  if(tab=='h')chat(pc);if(tab=='r')rank(pc);if(tab=='a')adminPanel(pc);
   if(tab=='p')profile(pc);if(tab=='f')friends(pc);if(tab=='c')clan(pc)}
 function profile(pc){
   let av=me.avatar||E,bn=me.banner||E;
@@ -213,6 +219,48 @@ async function rank(pc){
   $('rk').innerHTML='';
   for(let i=0;i<ids.length;i++){const el=await card(ids[i]);
     el.insertAdjacentHTML('afterbegin',`<b style="color:${['#ffd700','#cfd3d8','#cd7f32'][i]||'#fff'}">#${i+1}</b>`);$('rk').append(el)}}
+async function adminPanel(pc){
+  pc.innerHTML=`<h1 style="font-size:14px">ADMIN PANEL</h1>
+    <b>GLOBALER COOLDOWN</b>
+    <div class="row"><input id="coolInput" type="number" min="0" max="3600" step="1" placeholder="Sekunden"><button id="saveCool" style="flex:0 0 auto;background:#38b764">SPEICHERN</button></div>
+    <small id="coolInfo">Aktuell: ${((COOL/1000)||0)} Sekunden</small><br><br>
+    <b>PIXELSTAND BEARBEITEN</b>
+    <input id="userSearch" placeholder="Username suchen..." maxlength="16" style="margin:8px 0">
+    <div id="adminUsers"><small>Lade User...</small></div>
+    <div class="err" id="adminMsg"></div>`;
+  $('coolInput').value=COOL/1000;
+  $('saveCool').onclick=async()=>{
+    const sec=Number($('coolInput').value);
+    if(!Number.isFinite(sec)||sec<0||sec>3600)return $('adminMsg').textContent='Bitte 0 bis 3600 Sekunden eingeben.';
+    try{await db.ref('settings/globalCooldownMs').set(Math.round(sec*1000));$('coolInfo').textContent='Aktuell: '+sec+' Sekunden';$('adminMsg').textContent='Cooldown gespeichert.'}
+    catch(e){$('adminMsg').textContent='Fehler: '+e.message}
+  };
+  let allUsers={};
+  try{allUsers=(await db.ref('users').get()).val()||{}}
+  catch(e){$('adminUsers').textContent='User konnten nicht geladen werden: '+e.message;return}
+  const drawUsers=()=>{
+    const q=$('userSearch').value.trim().toLowerCase(),list=$('adminUsers');list.innerHTML='';
+    const matches=Object.entries(allUsers).filter(([id,u])=>(u.name||'').toLowerCase().includes(q)||id===q).slice(0,100);
+    if(!matches.length){list.innerHTML='<small>Keine User gefunden.</small>';return}
+    for(const [id,u] of matches){
+      const el=document.createElement('div');el.className='card';
+      const safeName=esc(u.name||'Unbekannt');
+      el.innerHTML=`<div style="flex:1;min-width:0"><b>${safeName}</b><br><small>${Number(u.pixels)||0} PX</small></div><input type="number" min="0" step="1" value="${Math.max(0,Number(u.pixels)||0)}" aria-label="Pixelanzahl" style="width:90px;flex:0 0 90px"><button style="flex:0 0 auto;background:#38b764">OK</button>`;
+      const field=el.querySelector('input'),btn=el.querySelector('button');
+      btn.onclick=async()=>{
+        const n=Number(field.value);
+        if(!Number.isSafeInteger(n)||n<0){$('adminMsg').textContent='Ungültige Pixelanzahl.';return}
+        btn.disabled=true;
+        try{await db.ref('users/'+id+'/pixels').set(n);allUsers[id].pixels=n;el.querySelector('small').textContent=n+' PX';$('adminMsg').textContent='Pixelstand von '+(u.name||'User')+' aktualisiert.'}
+        catch(e){$('adminMsg').textContent='Fehler: '+e.message}
+        finally{btn.disabled=false}
+      };
+      list.append(el);
+    }
+  };
+  $('userSearch').oninput=drawUsers;drawUsers();
+}
+
 async function clan(pc){
   if(me.clan){
     const c=(await db.ref('clans/'+me.clan).get()).val()||{};
