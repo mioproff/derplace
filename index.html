@@ -56,7 +56,6 @@ small{color:#a7f070;font-size:8px}
 </div>
 <div id="zb" style="position:fixed;left:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px"><button id="zi">+</button><button id="zo">-</button></div>
 <div id="pal"></div>
-<button id="secretAdmin" title="" aria-label="Admin" style="position:fixed;right:5px;bottom:5px;width:18px;height:18px;padding:0;opacity:.10;background:#ef7d57;border:2px solid #000;font-size:8px;z-index:8">•</button>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -168,13 +167,13 @@ function editor(cv,s,w,h,cb){
   cv.onpointermove=e=>down&&paint(e);cv.onpointerup=()=>down=false}
 async function card(id){
   const d=(await db.ref('users/'+id).get()).val()||{name:'?'};const el=document.createElement('div');el.className='card';
-  el.innerHTML=`<div class="fr f${d.frame||0}"><canvas class="av"></canvas></div><div><b>${d.clan?'['+esc(d.clan)+'] ':''}${esc(d.name)}</b><br><small>${d.pixels||0} PX</small></div>`;
+  const tags=Array.isArray(d.adminTags)?d.adminTags:[];
+  el.innerHTML=`<div class="fr f${d.frame||0}"><canvas class="av"></canvas></div><div><b>${d.clan?'['+esc(d.clan)+'] ':''}${esc(d.name)}</b><br><small>${d.pixels||0} PX</small><br>${tags.map(t=>`<span style="display:inline-block;background:#ef7d57;border:2px solid #000;padding:2px 4px;margin:3px 3px 0 0;font-size:7px">${esc(t)}</span>`).join('')}</div>`;
   art(el.querySelector('canvas'),d.avatar||E,16,16);return el}
 
 /* ---------- Panel ---------- */
 $('bp').onclick=()=>{const p=$('panel');p.style.display=p.style.display=='block'?'none':'block';editing=false;if(p.style.display=='block')render()};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t=='o')return auth.signOut();tab=b.dataset.t;editing=false;render()});
-$('secretAdmin').onclick=async()=>{if(!auth.currentUser)return;const pw=prompt('Passwort bestätigen:');if(pw===null)return;try{const credential=firebase.auth.EmailAuthProvider.credential(auth.currentUser.email,pw);await auth.currentUser.reauthenticateWithCredential(credential);tab='a';editing=false;render()}catch(e){alert('Passwort falsch.')}};
 function render(){
   if(!me)return;const pc=$('pc');
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
@@ -183,18 +182,22 @@ function render(){
   if(tab=='p')profile(pc);if(tab=='f')friends(pc);if(tab=='c')clan(pc)}
 function profile(pc){
   let av=me.avatar||E,bn=me.banner||E;
-  pc.innerHTML=`<b>${me.clan?'['+esc(me.clan)+'] ':''}${esc(me.name)}</b> <small>${me.pixels||0} PX</small><br><br>
+  const myTags=Array.isArray(me.adminTags)?me.adminTags:[];
+  pc.innerHTML=`<b>${me.clan?'['+esc(me.clan)+'] ':''}${esc(me.name)}</b> <small>${me.pixels||0} PX</small><br>
+  ${myTags.map(t=>`<span style="display:inline-block;background:#ef7d57;border:2px solid #000;padding:3px 5px;margin:4px 3px 4px 0;font-size:7px">${esc(t)}</span>`).join('')}<br><br>
   <div class="fr f${me.frame||0}"><canvas class="bn" id="bnc"></canvas></div><br><br>
   <div class="fr f${me.frame||0}"><canvas class="av" id="avc"></canvas></div>
   <p>Zeichne Namen-Banner (32x8) &amp; Avatar (16x16) mit der Palette unten:</p>
   <div class="row"><button id="er">RADIERER</button><button id="sv" style="background:#38b764">SPEICHERN</button></div>
-  <b>RAHMEN</b><div class="frames" id="fl"></div>`;
+  <b>RAHMEN</b><div class="frames" id="fl"></div>
+  <div style="margin-top:14px;border-top:3px solid #000;padding-top:10px"><button id="openAdmin" style="width:100%;background:#ef7d57">ADMIN PANEL</button></div>`;
   editor($('bnc'),bn,32,8,s=>bn=s);editor($('avc'),av,16,16,s=>av=s);
   $('er').onclick=()=>{eraser=!eraser;$('er').style.background=eraser?'#ef7d57':''};
   $('sv').onclick=()=>{db.ref('users/'+uid).update({avatar:av,banner:bn});editing=false};
   FRAMES.forEach(([n,req],i)=>{const b=document.createElement('button');const ok=(me.pixels||0)>=req;
     b.disabled=!ok;b.textContent=ok?n:`${n} (${req} PX)`;if(me.frame==i)b.style.background='#ef7d57';
-    b.onclick=()=>db.ref(`users/${uid}/frame`).set(i);$('fl').append(b)})}
+    b.onclick=()=>db.ref(`users/${uid}/frame`).set(i);$('fl').append(b)});
+  $('openAdmin').onclick=async()=>{const pw=prompt('Passwort deines PixelPlace-Accounts bestätigen:');if(pw===null)return;try{const credential=firebase.auth.EmailAuthProvider.credential(auth.currentUser.email,pw);await auth.currentUser.reauthenticateWithCredential(credential);tab='a';editing=false;render()}catch(e){alert('Passwort falsch.')}}}
 async function friends(pc){
   pc.innerHTML=`<div class="row"><input id="fn" placeholder="Username"><button id="fa" style="flex:0 0 auto">+</button></div><div class="err" id="fe"></div><div id="fl"></div>`;
   $('fa').onclick=async()=>{const n=$('fn').value.trim().toLowerCase();
@@ -256,6 +259,12 @@ async function adminPanel(pc){
         finally{btn.disabled=false}
       };
       list.append(el);
+      const tagRow=document.createElement('div');tagRow.className='row';tagRow.style.marginTop='-2px';
+      const currentTags=Array.isArray(u.adminTags)?u.adminTags:[];
+      tagRow.innerHTML=`<input maxlength="80" placeholder="Tags, durch Komma getrennt" value="${esc(currentTags.join(', '))}" style="font-size:8px"><button style="flex:0 0 auto;background:#ef7d57">TAGS SPEICHERN</button>`;
+      const tagInput=tagRow.querySelector('input'),tagBtn=tagRow.querySelector('button');
+      tagBtn.onclick=async()=>{const tags=[...new Set(tagInput.value.split(',').map(t=>t.trim()).filter(Boolean).map(t=>t.slice(0,20)))].slice(0,8);tagBtn.disabled=true;try{await db.ref('users/'+id+'/adminTags').set(tags.length?tags:null);u.adminTags=tags;$('adminMsg').textContent='Tags für '+(u.name||'User')+' gespeichert.'}catch(e){$('adminMsg').textContent='Fehler: '+e.message}finally{tagBtn.disabled=false}};
+      list.append(tagRow);
     }
   };
   $('userSearch').oninput=drawUsers;drawUsers();
