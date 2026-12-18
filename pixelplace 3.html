@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>PixelPlace</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;image-rendering:pixelated}
+body{margin:0;overflow:hidden;background:#1a1c2c;color:#f4f4f4;font:10px/1.6 'Press Start 2P',monospace;touch-action:none}
+canvas#view{position:fixed;inset:0;cursor:crosshair}
+button,input{font:inherit;color:#fff;background:#3b5dc9;border:4px solid #000;padding:8px;box-shadow:4px 4px 0 #000;cursor:pointer}
+button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #000}
+button:disabled{background:#555;color:#999;cursor:not-allowed}
+input{background:#333c57;cursor:text;box-shadow:inset 3px 3px 0 #0006;width:100%}
+.box{background:#29366f;border:4px solid #000;box-shadow:6px 6px 0 #000;padding:12px}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+#hud>*{pointer-events:auto}
+#pal{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:4px;justify-content:center;max-width:96vw}
+.sw{width:28px;height:28px;border:3px solid #000;cursor:pointer;padding:0;box-shadow:none}
+.sw.sel{outline:4px solid #ffcd75;z-index:2}
+#pal input[type=color]{width:34px;height:34px;padding:0}
+#panel{position:fixed;top:56px;right:8px;width:min(380px,96vw);max-height:calc(100vh - 130px);overflow:auto;display:none}
+.tabs{display:flex;gap:4px;margin-bottom:10px}.tabs button{flex:1;padding:6px 1px;font-size:7px}#cl{height:260px;overflow:auto;background:#1a1c2c;border:3px solid #000;padding:6px;margin-bottom:8px;font-size:8px;line-height:1.8;word-break:break-word}#cl b{color:#ffcd75}
+.tabs .on{background:#ef7d57}
+#login{position:fixed;inset:0;background:#1a1c2c;display:flex;align-items:center;justify-content:center;z-index:9}
+#login .box{width:min(360px,92vw);display:flex;flex-direction:column;gap:10px;text-align:center}
+h1{font-size:18px;color:#ffcd75;text-shadow:3px 3px #b13e53;margin:0 0 6px}
+.err{color:#ff7777;min-height:14px;font-size:8px}
+.row{display:flex;gap:6px;margin:8px 0}.row>*{flex:1}
+.fr{display:inline-block;border:6px solid #444;background:#1a1c2c;line-height:0;max-width:100%}
+.f1{border-color:#8b5a2b}.f2{border-color:#cfd3d8;box-shadow:inset 0 0 0 2px #7d8590}
+.f3{border-color:#ffd700;box-shadow:0 0 8px #ffd700}.f4{border-color:#0ff;box-shadow:0 0 12px #0ff,inset 0 0 8px #0ff}
+.f5{border:6px solid;border-image:linear-gradient(45deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00) 1}
+.av{width:96px;height:96px}.bn{width:192px;height:48px}.ed{border:3px dashed #ffcd75;touch-action:none;cursor:crosshair}
+.card{display:flex;gap:8px;align-items:center;margin:6px 0;background:#1a1c2c;padding:6px;border:3px solid #000}
+.card .av{width:40px;height:40px}.card .fr{border-width:3px}
+.frames{display:grid;grid-template-columns:1fr 1fr;gap:6px}.frames button{font-size:8px;padding:6px}
+small{color:#a7f070;font-size:8px}
+</style></head><body>
+<canvas id="view"></canvas>
+
+<div id="login"><div class="box">
+  <h1>PIXELPLACE</h1>
+  <input id="lu" placeholder="Username" maxlength="16" autocomplete="username">
+  <input id="lp" type="password" placeholder="Passwort" autocomplete="current-password">
+  <div class="err" id="le"></div>
+  <button id="bl">LOGIN</button><button id="br" style="background:#38b764">ACCOUNT ERSTELLEN</button>
+</div></div>
+
+<div id="hud">
+  <div class="box" style="padding:8px"><span id="co">0,0</span> | <span id="cd">BEREIT</span></div>
+  <button id="bp">&#9776; <span id="hn">PROFIL</span></button>
+</div>
+<div id="panel" class="box">
+  <div class="tabs"><button data-t="p">PROFIL</button><button data-t="f">FREUNDE</button><button data-t="c">CLAN</button><button data-t="h">CHAT</button><button data-t="r">TOP</button><button data-t="o">LOGOUT</button></div>
+  <div id="pc"></div>
+</div>
+<div id="zb" style="position:fixed;left:8px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px"><button id="zi">+</button><button id="zo">-</button></div>
+<div id="pal"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+/* === HIER DEINE FIREBASE-CONFIG EINTRAGEN === */
+const CFG={apiKey:"AIzaSyCkR3D3MPLtgXT_HbZSa1MZ4UoIVii1DWo",authDomain:"derplace-d2ad3.firebaseapp.com",databaseURL:"https://derplace-d2ad3-default-rtdb.europe-west1.firebasedatabase.app",projectId:"derplace-d2ad3",storageBucket:"derplace-d2ad3.firebasestorage.app",messagingSenderId:"442356493810",appId:"1:442356493810:web:8fd58ddc63b23e0d5fcf6b",measurementId:"G-XD0B08L8F3"};
+firebase.initializeApp(CFG);
+const auth=firebase.auth(),db=firebase.database(),$=id=>document.getElementById(id);
+const W=512,CH=64,COOL=5000;
+const PAL=['#1a1c2c','#f4f4f4','#94b0c2','#566c86','#b13e53','#ef7d57','#ffcd75','#a7f070','#38b764','#41a6f6','#3b5dc9','#29366f','#5d275d','#73eff7','#ff99aa','#8b5a2b'];
+const FRAMES=[['Standard',0],['Holz',10],['Silber',100],['Gold',500],['Neon',2000],['Regenbogen',5000]];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const E='-'.repeat(256);
+let chatRef=null,me=null,uid=null,col=PAL[4],artIdx=4,eraser=false,last=0,tab='p',inited=false;
+
+/* ---------- Karte ---------- */
+const off=document.createElement('canvas');off.width=off.height=W;
+const oc=off.getContext('2d');oc.fillStyle='#f4f4f4';oc.fillRect(0,0,W,W);
+const vc=$('view'),vx=vc.getContext('2d');
+let sc=2,ox=0,oy=0,hov=null,dirty=true;
+function resize(){vc.width=innerWidth;vc.height=innerHeight;dirty=true}
+addEventListener('resize',resize);resize();
+ox=(innerWidth-W*sc)/2;oy=(innerHeight-W*sc)/2;
+function draw(){
+  if(dirty){dirty=false;vx.fillStyle='#0d0e17';vx.fillRect(0,0,vc.width,vc.height);
+    vx.imageSmoothingEnabled=false;vx.drawImage(off,ox,oy,W*sc,W*sc);
+    if(hov){vx.strokeStyle='#000';vx.lineWidth=2;vx.strokeRect(ox+hov[0]*sc,oy+hov[1]*sc,sc,sc)}}
+  requestAnimationFrame(draw)}
+draw();
+function listenChunks(){
+  for(let cy=0;cy<W/CH;cy++)for(let cx=0;cx<W/CH;cx++){
+    const r=db.ref(`c/${cx}_${cy}`);
+    const f=s=>{const i=+s.key;oc.fillStyle=s.val();oc.fillRect(cx*CH+i%CH,cy*CH+(i/CH|0),1,1);dirty=true};
+    r.on('child_added',f);r.on('child_changed',f)}}
+function place(x,y){
+  if(!me||x<0||y<0||x>=W||y>=W)return;
+  if(Date.now()-last<COOL)return;last=Date.now();
+  const cx=x/CH|0,cy=y/CH|0,i=(y%CH)*CH+(x%CH);
+  db.ref(`c/${cx}_${cy}/${i}`).set(col);
+  db.ref(`users/${uid}/pixels`).transaction(n=>(n||0)+1);
+  oc.fillStyle=col;oc.fillRect(x,y,1,1);dirty=true}
+const toMap=e=>[Math.floor((e.clientX-ox)/sc),Math.floor((e.clientY-oy)/sc)];
+const minZ=()=>Math.min(vc.width,vc.height)/W*0.8;
+function zoomAt(cx,cy,n){n=Math.max(minZ(),Math.min(40,n));ox=cx-(cx-ox)*n/sc;oy=cy-(cy-oy)*n/sc;sc=n;dirty=true}
+const ptr=new Map();let drag=null,pinch=null,moved=false;
+const dist=()=>{const [a,b]=[...ptr.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1};
+const ctr=()=>{const [a,b]=[...ptr.values()];return[(a.x+b.x)/2,(a.y+b.y)/2]};
+vc.addEventListener('pointerdown',e=>{
+  vc.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptr.size==1){drag={x:e.clientX,y:e.clientY,ox,oy};moved=false}
+  else if(ptr.size==2){const[cx,cy]=ctr();pinch={d:dist(),sc,wx:(cx-ox)/sc,wy:(cy-oy)/sc};drag=null;moved=true}});
+vc.addEventListener('pointermove',e=>{
+  hov=toMap(e);$('co').textContent=hov[0]+','+hov[1];dirty=true;
+  if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptr.size==2&&pinch){const[cx,cy]=ctr();const n=Math.max(minZ(),Math.min(40,pinch.sc*dist()/pinch.d));
+    sc=n;ox=cx-pinch.wx*n;oy=cy-pinch.wy*n;return}
+  if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.abs(dx)+Math.abs(dy)>5)moved=true;if(moved){ox=drag.ox+dx;oy=drag.oy+dy}}});
+const up=e=>{
+  const wasClick=ptr.size==1&&!moved&&drag&&e.type=='pointerup';ptr.delete(e.pointerId);
+  if(wasClick){const[x,y]=toMap(e);place(x,y)}
+  if(ptr.size<2)pinch=null;
+  if(ptr.size==1){const[p]=[...ptr.values()];drag={x:p.x,y:p.y,ox,oy}}else drag=null};
+vc.addEventListener('pointerup',up);vc.addEventListener('pointercancel',up);
+vc.addEventListener('wheel',e=>{e.preventDefault();
+  zoomAt(e.clientX,e.clientY,sc*Math.exp(-Math.max(-100,Math.min(100,e.deltaY))*0.0015))},{passive:false});
+$('zi').onclick=()=>zoomAt(vc.width/2,vc.height/2,sc*1.5);
+$('zo').onclick=()=>zoomAt(vc.width/2,vc.height/2,sc/1.5);
+setInterval(()=>{const r=COOL-(Date.now()-last);$('cd').textContent=r>0?(r/1000).toFixed(1)+'s':'BEREIT'},100);
+
+/* ---------- Palette ---------- */
+PAL.forEach((c,i)=>{const b=document.createElement('button');b.className='sw'+(i==4?' sel':'');b.style.background=c;
+  b.onclick=()=>{col=c;artIdx=i;eraser=false;document.querySelectorAll('.sw').forEach(s=>s.classList.remove('sel'));b.classList.add('sel')};$('pal').append(b)});
+const cp=document.createElement('input');cp.type='color';cp.value='#ff00ff';cp.title='Eigene Farbe';
+cp.oninput=()=>{col=cp.value;document.querySelectorAll('.sw').forEach(s=>s.classList.remove('sel'))};$('pal').append(cp);
+
+/* ---------- Login ---------- */
+const mail=n=>n.toLowerCase()+'@pixelplace.app';
+const nameOk=n=>/^[a-zA-Z0-9_]{3,16}$/.test(n);
+const msg=e=>$('le').textContent=e.code=='auth/email-already-in-use'?'Name vergeben':e.code=='auth/weak-password'?'Passwort min. 6 Zeichen':(e.code||'').includes('invalid')||e.code=='auth/user-not-found'?'Falsche Daten':e.message;
+$('bl').onclick=()=>auth.signInWithEmailAndPassword(mail($('lu').value.trim()),$('lp').value).catch(msg);
+$('br').onclick=async()=>{
+  const n=$('lu').value.trim();if(!nameOk(n))return $('le').textContent='3-16 Zeichen: a-z, 0-9, _';
+  try{const c=await auth.createUserWithEmailAndPassword(mail(n),$('lp').value);
+    await db.ref('usernames/'+n.toLowerCase()).set(c.user.uid);
+    await db.ref('users/'+c.user.uid).set({name:n,pixels:0,avatar:E,banner:E,frame:0})}catch(e){msg(e)}};
+auth.onAuthStateChanged(u=>{
+  if(!u){uid=null;me=null;$('login').style.display='flex';return}
+  uid=u.uid;$('login').style.display='none';
+  db.ref('users/'+uid).on('value',s=>{me=s.val();if(!me)return;$('hn').textContent=(me.clan?'['+me.clan+'] ':'')+me.name;
+    if($('panel').style.display=='block'&&!editing&&tab!='h')render()});
+  if(!inited){inited=true;listenChunks()}});
+
+/* ---------- Pixelart-Helfer ---------- */
+function art(cv,s,w,h){cv.width=w;cv.height=h;const c=cv.getContext('2d');
+  for(let i=0;i<s.length;i++){const k=s[i];if(k!='-'){c.fillStyle=PAL[parseInt(k,16)];c.fillRect(i%w,i/w|0,1,1)}}}
+let editing=false;
+function editor(cv,s,w,h,cb){
+  let a=s.split('');art(cv,s,w,h);cv.classList.add('ed');let down=false;
+  const paint=e=>{const r=cv.getBoundingClientRect();
+    const x=Math.min(w-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*w))),y=Math.min(h-1,Math.max(0,Math.floor((e.clientY-r.top)/r.height*h)));
+    a[y*w+x]=eraser?'-':artIdx.toString(16);cv.getContext('2d').clearRect(0,0,w,h);art(cv,a.join(''),w,h);cb(a.join(''))};
+  cv.onpointerdown=e=>{down=true;editing=true;cv.setPointerCapture(e.pointerId);paint(e)};
+  cv.onpointermove=e=>down&&paint(e);cv.onpointerup=()=>down=false}
+async function card(id){
+  const d=(await db.ref('users/'+id).get()).val()||{name:'?'};const el=document.createElement('div');el.className='card';
+  el.innerHTML=`<div class="fr f${d.frame||0}"><canvas class="av"></canvas></div><div><b>${d.clan?'['+esc(d.clan)+'] ':''}${esc(d.name)}</b><br><small>${d.pixels||0} PX</small></div>`;
+  art(el.querySelector('canvas'),d.avatar||E,16,16);return el}
+
+/* ---------- Panel ---------- */
+$('bp').onclick=()=>{const p=$('panel');p.style.display=p.style.display=='block'?'none':'block';editing=false;if(p.style.display=='block')render()};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t=='o')return auth.signOut();tab=b.dataset.t;editing=false;render()});
+function render(){
+  if(!me)return;const pc=$('pc');
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+  if(chatRef){chatRef.off();chatRef=null}
+  if(tab=='h')chat(pc);if(tab=='r')rank(pc);
+  if(tab=='p')profile(pc);if(tab=='f')friends(pc);if(tab=='c')clan(pc)}
+function profile(pc){
+  let av=me.avatar||E,bn=me.banner||E;
+  pc.innerHTML=`<b>${me.clan?'['+esc(me.clan)+'] ':''}${esc(me.name)}</b> <small>${me.pixels||0} PX</small><br><br>
+  <div class="fr f${me.frame||0}"><canvas class="bn" id="bnc"></canvas></div><br><br>
+  <div class="fr f${me.frame||0}"><canvas class="av" id="avc"></canvas></div>
+  <p>Zeichne Namen-Banner (32x8) &amp; Avatar (16x16) mit der Palette unten:</p>
+  <div class="row"><button id="er">RADIERER</button><button id="sv" style="background:#38b764">SPEICHERN</button></div>
+  <b>RAHMEN</b><div class="frames" id="fl"></div>`;
+  editor($('bnc'),bn,32,8,s=>bn=s);editor($('avc'),av,16,16,s=>av=s);
+  $('er').onclick=()=>{eraser=!eraser;$('er').style.background=eraser?'#ef7d57':''};
+  $('sv').onclick=()=>{db.ref('users/'+uid).update({avatar:av,banner:bn});editing=false};
+  FRAMES.forEach(([n,req],i)=>{const b=document.createElement('button');const ok=(me.pixels||0)>=req;
+    b.disabled=!ok;b.textContent=ok?n:`${n} (${req} PX)`;if(me.frame==i)b.style.background='#ef7d57';
+    b.onclick=()=>db.ref(`users/${uid}/frame`).set(i);$('fl').append(b)})}
+async function friends(pc){
+  pc.innerHTML=`<div class="row"><input id="fn" placeholder="Username"><button id="fa" style="flex:0 0 auto">+</button></div><div class="err" id="fe"></div><div id="fl"></div>`;
+  $('fa').onclick=async()=>{const n=$('fn').value.trim().toLowerCase();
+    const id=(await db.ref('usernames/'+n).get()).val();
+    if(!id)return $('fe').textContent='User nicht gefunden';if(id==uid)return $('fe').textContent='Das bist du :)';
+    await db.ref(`users/${uid}/friends/${id}`).set(true);await db.ref(`users/${id}/friends/${uid}`).set(true);$('fn').value='';friends(pc)};
+  const ids=Object.keys((await db.ref(`users/${uid}/friends`).get()).val()||{});
+  if(!ids.length)$('fl').innerHTML='<small>Noch keine Freunde.</small>';
+  for(const id of ids)$('fl').append(await card(id))}
+function chat(pc){
+  pc.innerHTML=`<div id="cl"></div><div class="row"><input id="cm" placeholder="Nachricht..." maxlength="120"><button id="cs" style="flex:0 0 auto">&gt;</button></div>`;
+  chatRef=db.ref('chat').orderByChild('t').limitToLast(40);
+  chatRef.on('child_added',s=>{const d=s.val(),l=$('cl');if(!l)return;const el=document.createElement('div');
+    el.innerHTML=`<b>${d.c?'['+esc(d.c)+'] ':''}${esc(d.u)}:</b> ${esc(d.m)}`;l.append(el);l.scrollTop=l.scrollHeight});
+  let lastMsg=0;
+  const send=()=>{const m=$('cm').value.trim();if(!m||Date.now()-lastMsg<1000)return;lastMsg=Date.now();
+    db.ref('chat').push({u:me.name,c:me.clan||'',m,uid,t:firebase.database.ServerValue.TIMESTAMP});$('cm').value=''};
+  $('cs').onclick=send;$('cm').onkeydown=e=>e.key=='Enter'&&send()}
+async function rank(pc){
+  pc.innerHTML='<b>TOP 10 PIXEL-SETZER</b><div id="rk"><small>Lade...</small></div>';
+  const ids=[];(await db.ref('users').orderByChild('pixels').limitToLast(10).get()).forEach(x=>{ids.unshift(x.key)});
+  $('rk').innerHTML='';
+  for(let i=0;i<ids.length;i++){const el=await card(ids[i]);
+    el.insertAdjacentHTML('afterbegin',`<b style="color:${['#ffd700','#cfd3d8','#cd7f32'][i]||'#fff'}">#${i+1}</b>`);$('rk').append(el)}}
+async function clan(pc){
+  if(me.clan){
+    const c=(await db.ref('clans/'+me.clan).get()).val()||{};
+    pc.innerHTML=`<h1 style="font-size:14px">[${esc(me.clan)}]</h1><b>${esc(c.name)}</b><div class="row"><button id="lv" style="background:#b13e53">VERLASSEN</button></div><div id="ml"></div>`;
+    $('lv').onclick=()=>db.ref(`users/${uid}/clan`).remove().then(()=>clan(pc));
+    const s=await db.ref('users').orderByChild('clan').equalTo(me.clan).get();
+    s.forEach(m=>{card(m.key).then(el=>$('ml').append(el))});return}
+  pc.innerHTML=`<b>CLAN ERSTELLEN</b><div class="row"><input id="ct" placeholder="TAG (2-4)" maxlength="4"><input id="cn" placeholder="Clan-Name" maxlength="20"></div>
+  <button id="cc" style="background:#38b764">ERSTELLEN</button><br><br><b>CLAN BEITRETEN</b>
+  <div class="row"><input id="jt" placeholder="TAG" maxlength="4"><button id="jb" style="flex:0 0 auto">JOIN</button></div><div class="err" id="ce"></div>`;
+  $('cc').onclick=async()=>{const t=$('ct').value.trim().toUpperCase(),n=$('cn').value.trim();
+    if(!/^[A-Z0-9]{2,4}$/.test(t)||!n)return $('ce').textContent='Tag A-Z/0-9 + Name nötig';
+    const r=await db.ref('clans/'+t).transaction(x=>x?undefined:{name:n,tag:t,owner:uid});
+    if(!r.committed)return $('ce').textContent='Tag schon vergeben';
+    db.ref(`users/${uid}/clan`).set(t).then(()=>clan(pc))};
+  $('jb').onclick=async()=>{const t=$('jt').value.trim().toUpperCase();
+    if(!(await db.ref('clans/'+t).get()).exists())return $('ce').textContent='Clan nicht gefunden';
+    db.ref(`users/${uid}/clan`).set(t).then(()=>clan(pc))}}
+</script>
+</body></html>
