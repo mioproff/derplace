@@ -67,6 +67,8 @@ const CFG={apiKey:"AIzaSyCkR3D3MPLtgXT_HbZSa1MZ4UoIVii1DWo",authDomain:"derplace
 firebase.initializeApp(CFG);
 const auth=firebase.auth(),db=firebase.database(),$=id=>document.getElementById(id);
 const W=512,CH=64;
+const ADMIN_PASSWORD='ADMIN123';
+let adminUnlocked=false;
 let COOL=5000;
 const PAL=['#1a1c2c','#f4f4f4','#94b0c2','#566c86','#b13e53','#ef7d57','#ffcd75','#a7f070','#38b764','#41a6f6','#3b5dc9','#29366f','#5d275d','#73eff7','#ff99aa','#8b5a2b'];
 const FRAMES=[['Standard',0],['Holz',10],['Silber',100],['Gold',500],['Neon',2000],['Regenbogen',5000]];
@@ -190,14 +192,14 @@ function profile(pc){
   <p>Zeichne Namen-Banner (32x8) &amp; Avatar (16x16) mit der Palette unten:</p>
   <div class="row"><button id="er">RADIERER</button><button id="sv" style="background:#38b764">SPEICHERN</button></div>
   <b>RAHMEN</b><div class="frames" id="fl"></div>
-  <div style="margin-top:14px;border-top:3px solid #000;padding-top:10px"><button id="openAdmin" style="width:100%;background:#ef7d57">ADMIN PANEL</button></div>`;
+  <div style="margin-top:14px;border-top:3px solid #000;padding-top:10px"><button id="openAdmin" style="width:100%;background:#ef7d57;border:4px solid #ffcd75;font-size:10px;padding:12px">★ ADMIN PANEL ★</button></div>`;
   editor($('bnc'),bn,32,8,s=>bn=s);editor($('avc'),av,16,16,s=>av=s);
   $('er').onclick=()=>{eraser=!eraser;$('er').style.background=eraser?'#ef7d57':''};
   $('sv').onclick=()=>{db.ref('users/'+uid).update({avatar:av,banner:bn});editing=false};
   FRAMES.forEach(([n,req],i)=>{const b=document.createElement('button');const ok=(me.pixels||0)>=req;
     b.disabled=!ok;b.textContent=ok?n:`${n} (${req} PX)`;if(me.frame==i)b.style.background='#ef7d57';
     b.onclick=()=>db.ref(`users/${uid}/frame`).set(i);$('fl').append(b)});
-  $('openAdmin').onclick=async()=>{const pw=prompt('Passwort deines PixelPlace-Accounts bestätigen:');if(pw===null)return;try{const credential=firebase.auth.EmailAuthProvider.credential(auth.currentUser.email,pw);await auth.currentUser.reauthenticateWithCredential(credential);tab='a';editing=false;render()}catch(e){alert('Passwort falsch.')}}}
+  $('openAdmin').onclick=()=>{const pw=prompt('Admin-Passwort eingeben:');if(pw===null)return;if(pw!==ADMIN_PASSWORD){alert('Falsches Admin-Passwort.');return}adminUnlocked=true;tab='a';editing=false;render()}}
 async function friends(pc){
   pc.innerHTML=`<div class="row"><input id="fn" placeholder="Username"><button id="fa" style="flex:0 0 auto">+</button></div><div class="err" id="fe"></div><div id="fl"></div>`;
   $('fa').onclick=async()=>{const n=$('fn').value.trim().toLowerCase();
@@ -223,6 +225,7 @@ async function rank(pc){
   for(let i=0;i<ids.length;i++){const el=await card(ids[i]);
     el.insertAdjacentHTML('afterbegin',`<b style="color:${['#ffd700','#cfd3d8','#cd7f32'][i]||'#fff'}">#${i+1}</b>`);$('rk').append(el)}}
 async function adminPanel(pc){
+  if(!adminUnlocked){tab='p';render();return}
   pc.innerHTML=`<h1 style="font-size:14px">ADMIN PANEL</h1>
     <b>GLOBALER COOLDOWN</b>
     <div class="row"><input id="coolInput" type="number" min="0" max="3600" step="1" placeholder="Sekunden"><button id="saveCool" style="flex:0 0 auto;background:#38b764">SPEICHERN</button></div>
